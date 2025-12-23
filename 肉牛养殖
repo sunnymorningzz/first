@@ -1,0 +1,266 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>肉牛繁育管理助手</title>
+    <script src="https://cdn.tailwindcss.com"></script>
+    <style>
+        @import url('https://fonts.googleapis.com/css2?family=Noto+Sans+SC:wght@300;400;700&display=swap');
+        
+        body {
+            font-family: 'Noto Sans SC', sans-serif;
+            background-color: #f4f7f6;
+            color: #334155;
+        }
+
+        .card-shadow {
+            box-shadow: 0 4px 20px rgba(0, 0, 0, 0.05);
+        }
+
+        .status-badge {
+            padding: 2px 8px;
+            border-radius: 999px;
+            font-size: 0.75rem;
+            font-weight: bold;
+        }
+
+        .gradient-bg {
+            background: linear-gradient(135deg, #059669 0%, #10b981 100%);
+        }
+    </style>
+</head>
+<body class="min-h-screen pb-10">
+
+    <!-- Header -->
+    <header class="gradient-bg text-white p-6 shadow-lg">
+        <div class="max-w-4xl mx-auto flex justify-between items-center">
+            <div>
+                <h1 class="text-2xl font-bold">肉牛繁育助手</h1>
+                <p class="text-sm opacity-80">数字化记录，精准预测预产期</p>
+            </div>
+            <button onclick="toggleModal(true)" class="bg-white text-emerald-600 px-4 py-2 rounded-lg font-bold hover:bg-emerald-50 transition">
+                + 添加牛只
+            </button>
+        </div>
+    </header>
+
+    <!-- Main Content -->
+    <main class="max-w-4xl mx-auto mt-8 px-4">
+        
+        <!-- Summary Stats -->
+        <div class="grid grid-cols-2 md:grid-cols-4 gap-4 mb-8">
+            <div class="bg-white p-4 rounded-xl card-shadow border-l-4 border-emerald-500">
+                <p class="text-xs text-slate-500 uppercase">管理总数</p>
+                <h3 id="stat-total" class="text-2xl font-bold">0</h3>
+            </div>
+            <div class="bg-white p-4 rounded-xl card-shadow border-l-4 border-orange-500">
+                <p class="text-xs text-slate-500 uppercase">待产牛只</p>
+                <h3 id="stat-pregnant" class="text-2xl font-bold">0</h3>
+            </div>
+        </div>
+
+        <!-- Cattle List -->
+        <h2 class="text-lg font-bold mb-4 flex items-center">
+            <span class="mr-2">📋</span> 牛只档案列表
+        </h2>
+        <div id="cattle-list" class="grid grid-cols-1 md:grid-cols-2 gap-6">
+            <!-- Dynamic Content -->
+        </div>
+
+        <!-- Empty State -->
+        <div id="empty-state" class="text-center py-20">
+            <div class="text-6xl mb-4">🐄</div>
+            <p class="text-slate-400">还没有记录任何牛只，点击右上角添加。</p>
+        </div>
+    </main>
+
+    <!-- Add/Edit Modal -->
+    <div id="modal" class="fixed inset-0 bg-black/50 hidden items-center justify-center z-50 p-4">
+        <div class="bg-white rounded-2xl w-full max-w-md overflow-hidden animate-in fade-in zoom-in duration-300">
+            <div class="p-6 border-b">
+                <h3 class="text-xl font-bold">新牛只登记</h3>
+            </div>
+            <form id="cattle-form" class="p-6 space-y-4">
+                <div>
+                    <label class="block text-sm font-medium mb-1">牛只照片</label>
+                    <div class="flex items-center justify-center w-full">
+                        <label class="flex flex-col items-center justify-center w-full h-32 border-2 border-dashed rounded-lg cursor-pointer bg-slate-50 hover:bg-slate-100 border-slate-300">
+                            <div class="flex flex-col items-center justify-center pt-5 pb-6">
+                                <span class="text-2xl mb-1">📸</span>
+                                <p class="text-xs text-slate-500">点击上传照片</p>
+                            </div>
+                            <input type="file" id="cow-photo" class="hidden" accept="image/*" onchange="previewImage(this)">
+                        </label>
+                    </div>
+                    <div id="img-preview" class="mt-2 hidden">
+                        <img src="" alt="Preview" class="h-20 w-20 object-cover rounded-md border">
+                    </div>
+                </div>
+
+                <div>
+                    <label class="block text-sm font-medium mb-1">牛只名字 / 编号</label>
+                    <input type="text" id="cow-name" required class="w-full px-4 py-2 border rounded-lg focus:ring-2 focus:ring-emerald-500 outline-none" placeholder="例如：大壮 或 No.882">
+                </div>
+
+                <div>
+                    <label class="block text-sm font-medium mb-1">配种/发情日期</label>
+                    <input type="date" id="heat-date" required class="w-full px-4 py-2 border rounded-lg focus:ring-2 focus:ring-emerald-500 outline-none">
+                </div>
+
+                <div class="pt-4 flex space-x-3">
+                    <button type="button" onclick="toggleModal(false)" class="flex-1 py-2 bg-slate-100 rounded-lg font-bold hover:bg-slate-200 transition text-slate-600">取消</button>
+                    <button type="submit" class="flex-1 py-2 gradient-bg text-white rounded-lg font-bold hover:opacity-90 transition">保存档案</button>
+                </div>
+            </form>
+        </div>
+    </div>
+
+    <script>
+        // In-memory state
+        let cattleRecords = [];
+        const PREGNANCY_DAYS = 283; // 肉牛平均妊娠天数
+        let currentPhotoData = null;
+
+        // Toggle Modal
+        function toggleModal(show) {
+            const modal = document.getElementById('modal');
+            modal.style.display = show ? 'flex' : 'none';
+            if(!show) {
+                document.getElementById('cattle-form').reset();
+                document.getElementById('img-preview').classList.add('hidden');
+                currentPhotoData = null;
+            }
+        }
+
+        // Image Preview Handler
+        function previewImage(input) {
+            const preview = document.getElementById('img-preview');
+            const previewImg = preview.querySelector('img');
+            if (input.files && input.files[0]) {
+                const reader = new FileReader();
+                reader.onload = function(e) {
+                    previewImg.src = e.target.result;
+                    preview.classList.remove('hidden');
+                    currentPhotoData = e.target.result;
+                }
+                reader.readAsDataURL(input.files[0]);
+            }
+        }
+
+        // Calculate Due Date
+        function calculateDueDate(startDate) {
+            const start = new Date(startDate);
+            const due = new Date(start);
+            due.setDate(start.getDate() + PREGNANCY_DAYS);
+            return due;
+        }
+
+        // Days Remaining
+        function getDaysRemaining(dueDate) {
+            const now = new Date();
+            const diffTime = dueDate - now;
+            return Math.ceil(diffTime / (1000 * 60 * 60 * 24));
+        }
+
+        // Render List
+        function renderList() {
+            const listContainer = document.getElementById('cattle-list');
+            const emptyState = document.getElementById('empty-state');
+            
+            listContainer.innerHTML = '';
+            
+            if (cattleRecords.length === 0) {
+                emptyState.classList.remove('hidden');
+                document.getElementById('stat-total').innerText = '0';
+                document.getElementById('stat-pregnant').innerText = '0';
+                return;
+            }
+
+            emptyState.classList.add('hidden');
+            document.getElementById('stat-total').innerText = cattleRecords.length;
+            
+            let pregnantCount = 0;
+
+            cattleRecords.forEach((cow, index) => {
+                const dueDate = calculateDueDate(cow.heatDate);
+                const daysLeft = getDaysRemaining(dueDate);
+                if (daysLeft > 0) pregnantCount++;
+
+                const card = document.createElement('div');
+                card.className = "bg-white rounded-2xl overflow-hidden card-shadow flex flex-col";
+                
+                const photo = cow.photo || 'https://via.placeholder.com/400x300?text=Cattle+Photo';
+                
+                card.innerHTML = `
+                    <div class="h-48 overflow-hidden relative">
+                        <img src="${photo}" class="w-full h-full object-cover">
+                        <div class="absolute top-3 right-3">
+                            <span class="status-badge ${daysLeft > 0 ? 'bg-orange-100 text-orange-600' : 'bg-emerald-100 text-emerald-600'}">
+                                ${daysLeft > 0 ? '妊娠中' : '已到期'}
+                            </span>
+                        </div>
+                    </div>
+                    <div class="p-5 flex-1">
+                        <div class="flex justify-between items-start mb-4">
+                            <h3 class="text-xl font-bold">${cow.name}</h3>
+                            <button onclick="deleteCow(${index})" class="text-slate-300 hover:text-red-500">
+                                🗑️
+                            </button>
+                        </div>
+                        <div class="space-y-2 text-sm">
+                            <div class="flex justify-between">
+                                <span class="text-slate-500">配种/发情日期:</span>
+                                <span class="font-medium">${cow.heatDate}</span>
+                            </div>
+                            <div class="flex justify-between text-emerald-600 font-bold">
+                                <span>推测预产期:</span>
+                                <span>${dueDate.toISOString().split('T')[0]}</span>
+                            </div>
+                        </div>
+                        <div class="mt-4 pt-4 border-t">
+                            <p class="text-xs text-slate-400">
+                                ${daysLeft > 0 
+                                    ? `距离预产期还有 <span class="text-lg text-orange-500 font-bold">${daysLeft}</span> 天` 
+                                    : `<span class="text-emerald-500 font-bold">已到达预产期范围</span>`}
+                            </p>
+                        </div>
+                    </div>
+                `;
+                listContainer.appendChild(card);
+            });
+            
+            document.getElementById('stat-pregnant').innerText = pregnantCount;
+        }
+
+        // Form Submit
+        document.getElementById('cattle-form').onsubmit = function(e) {
+            e.preventDefault();
+            
+            const newCow = {
+                name: document.getElementById('cow-name').value,
+                heatDate: document.getElementById('heat-date').value,
+                photo: currentPhotoData,
+                timestamp: Date.now()
+            };
+
+            cattleRecords.unshift(newCow);
+            renderList();
+            toggleModal(false);
+        };
+
+        // Delete Handler
+        function deleteCow(index) {
+            if(confirm('确定要删除这条档案吗？')) {
+                cattleRecords.splice(index, 1);
+                renderList();
+            }
+        }
+
+        // Initialize with sample data if needed or empty list
+        window.onload = () => {
+            renderList();
+        }
+    </script>
+</body>
+</html>
